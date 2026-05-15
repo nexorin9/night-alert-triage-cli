@@ -1,0 +1,161 @@
+# 告警字段映射配置
+# 实现不同监控系统字段对齐为统一格式
+
+# 默认值配置
+defaults:
+  severity: "Warning"
+  device_type: "unknown"
+  device_location: "未知位置"
+  alert_name: "未知告警"
+  description: ""
+  first_occurrence: false
+  acknowledged: false
+  acked_by: ""
+  resolved: false
+
+# 必填字段校验
+required_fields:
+  - timestamp
+  - severity
+  - device_ip
+  - alert_name
+
+# Zabbix API 格式映射
+zabbix_api:
+  # Zabbix output 字段 → 统一字段
+  "clock": "timestamp"
+  "severity": "severity"
+  "host.ip": "device_ip"
+  "host.name": "device_name"
+  "key_": "alert_name"
+  "name": "description"
+  "value": "value"
+  "status": "status"
+  "priority": "priority"
+  "lastvalue": "last_value"
+  "age": "age"
+  "acknowledged": "acknowledged"
+  "comments": "comments"
+  "location": "device_location"
+  "type": "device_type"
+
+# Prometheus Alertmanager 格式映射
+prometheus:
+  "startsAt": "timestamp"
+  "endsAt": "ends_at"
+  "severity": "severity"
+  "labels.alertname": "alert_name"
+  "labels.instance": "device_ip"
+  "labels.job": "job"
+  "labels.device_type": "device_type"
+  "labels.location": "device_location"
+  "annotations.summary": "description"
+  "annotations.description": "description"
+  "labels.severity": "severity"
+
+# CSV 格式映射
+csv:
+  # CSV 表头 → 统一字段（不区分大小写匹配）
+  "timestamp": "timestamp"
+  "time": "timestamp"
+  "datetime": "timestamp"
+  "date": "timestamp"
+  "severity": "severity"
+  "level": "severity"
+  "priority": "severity"
+  "device_ip": "device_ip"
+  "ip": "device_ip"
+  "host": "device_ip"
+  "device_type": "device_type"
+  "type": "device_type"
+  "device_location": "device_location"
+  "location": "device_location"
+  "location_name": "device_location"
+  "alert_name": "alert_name"
+  "alert": "alert_name"
+  "name": "alert_name"
+  "description": "description"
+  "desc": "description"
+  "message": "description"
+  "msg": "description"
+  "first_occurrence": "first_occurrence"
+  "first_occ": "first_occurrence"
+  "acknowledged": "acknowledged"
+  "acked": "acknowledged"
+  "ack": "acknowledged"
+  "acked_by": "acked_by"
+  "resolved": "resolved"
+
+# Syslog 格式映射（正则提取）
+syslog:
+  # 标准 syslog 格式: <priority>timestamp hostname process[pid]: message
+  "standard_timestamp": "timestamp"
+  "standard_hostname": "hostname"
+  "standard_process": "process"
+  "standard_pid": "pid"
+  "standard_message": "message"
+  # 带年份的格式: timestamp hostname process[pid]: message
+  "with_year_timestamp": "timestamp"
+  "with_year_hostname": "hostname"
+  "with_year_message": "message"
+  # 精简格式: timestamp message
+  "simple_timestamp": "timestamp"
+  "simple_message": "message"
+  # 告警专用格式: timestamp [LEVEL] device_ip: alert_name - description
+  "alert_timestamp": "timestamp"
+  "alert_severity": "severity"
+  "alert_device_ip": "device_ip"
+  "alert_name": "alert_name"
+  "alert_description": "description"
+
+# 通用字段转换函数
+# 用于处理非标准但常见的字段名变体
+field_normalizers:
+  # 时间戳格式标准化
+  timestamp:
+    - match: ['datetime', 'date', 'time', '@timestamp', 'ts', 'created_at', 'createdAt']
+      normalize_to: 'timestamp'
+  # 告警级别标准化
+  severity:
+    - match: ['level', 'loglevel', 'log_level', 'priority', 'importance', 'urgency']
+      normalize_to: 'severity'
+  # 设备IP标准化
+  device_ip:
+    - match: ['ip', 'host', 'hostname', 'client_ip', 'clientIp', 'source_ip', 'sourceIp', 'server']
+      normalize_to: 'device_ip'
+  # 设备类型标准化
+  device_type:
+    - match: ['type', 'deviceType', 'device_class', 'class', 'category', 'kind']
+      normalize_to: 'device_type'
+  # 告警名称标准化
+  alert_name:
+    - match: ['alert', 'name', 'title', 'event', 'event_name', 'eventName', 'summary']
+      normalize_to: 'alert_name'
+  # 描述标准化
+  description:
+    - match: ['desc', 'message', 'msg', 'text', 'detail', 'details', 'content', 'body']
+      normalize_to: 'description'
+
+# 数据类型转换规则
+type_conversions:
+  timestamp:
+    - to: "string"
+      format: "RFC3339"  # ISO 8601
+  severity:
+    to: "string"
+    enum: ["Critical", "Warning", "Info"]
+  device_ip:
+    to: "string"
+    validate: "ipv4"  # 支持 IPv4 正则验证
+  acknowledged:
+    to: "boolean"
+    true_values: ["true", "True", "TRUE", "1", "yes", "Yes", "YES", "acknowledged", "acked"]
+    false_values: ["false", "False", "FALSE", "0", "no", "No", "NO", ""]
+  resolved:
+    to: "boolean"
+    true_values: ["true", "True", "TRUE", "1", "yes", "Yes", "YES", "resolved", "closed"]
+    false_values: ["false", "False", "FALSE", "0", "no", "No", "NO", ""]
+  first_occurrence:
+    to: "boolean"
+    true_values: ["true", "True", "TRUE", "1", "yes", "Yes", "YES", "first", "new"]
+    false_values: ["false", "False", "FALSE", "0", "no", "No", "NO", ""]

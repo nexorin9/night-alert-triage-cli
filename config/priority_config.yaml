@@ -1,0 +1,61 @@
+# 告警优先级矩阵配置
+# 用于计算告警综合分数，决定处理优先级
+
+# 权重配置（总和必须=100%）
+weights:
+  device_key: 0.4  # 设备关键性权重
+  location_key: 0.3  # 科室关联权重
+  time_window_key: 0.2  # 时间窗口权重
+  severity_key: 0.1  # 告警级别权重
+
+# 设备关键性评分表（分值范围：1-10）
+device_scores:
+  服务器: 10
+  网络设备: 8
+  存储: 7
+  精密空调: 6
+  UPS: 5
+  打印机: 3
+  扫描仪: 3
+  other: 2
+
+# 科室关联评分表（分值范围：1-10）
+location_scores:
+  手术室: 10
+  ICU: 10
+  急诊: 10
+  抢救室: 8
+  检验科: 6
+  药房: 6
+  血库: 6
+  影像科: 6
+  普通病房: 4
+  门诊: 4
+  机房-A: 3
+  机房-B: 3
+  机房: 3
+  行政: 2
+
+# 时间窗口评分表（分值范围：1-10）
+time_scores:
+  night_shift: 10
+  holiday: 10
+  workday: 6
+  workday_evening: 4
+
+# 告警级别评分表（分值范围：1-10）
+severity_scores:
+  Critical: 10
+  Warning: 6
+  Info: 3
+
+# 三级输出阈值
+tiers:
+  urgent_min_score: 7.0
+  watch_min_score: 4.0
+
+# 特殊规则
+special_rules:
+  deduplicate_same_device_alert: true
+  acknowledged_deweight: true
+  resolved_exclude: true

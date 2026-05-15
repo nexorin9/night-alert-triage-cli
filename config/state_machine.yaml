@@ -1,0 +1,149 @@
+# 告警状态机配置 (BPMN 风格)
+# 定义告警生命周期中的状态、事件和流转规则
+
+# 状态定义
+states:
+  - name: ALARM_NEW
+    description: "新建告警 - 首次检测到，未处理"
+    initial: true
+    color: "yellow"
+
+  - name: ALARM_ACKNOWLEDGED
+    description: "已确认告警 - 工程师已确认，正在处理中"
+    color: "blue"
+
+  - name: ALARM_ESCALATED
+    description: "升级告警 - 超时未确认或需要上级介入"
+    color: "orange"
+
+  - name: ALARM_SUPPRESSED
+    description: "抑制告警 - 重复告警被合并抑制"
+    color: "gray"
+
+  - name: ALARM_RESOLVED
+    description: "已解决告警 - 问题已修复，告警结束"
+    final: true
+    color: "green"
+
+# 事件定义
+events:
+  - name: EVT_FIRST_OCCURRENCE
+    description: "首次发生 - 告警首次被检测到"
+
+  - name: EVT_ACK
+    description: "确认 - 工程师确认告警"
+
+  - name: EVT_TIMEOUT_NO_ACK
+    description: "超时未确认 - NEW状态超过指定时间无确认"
+
+  - name: EVT_SUPPRESS_BY_RULE
+    description: "规则抑制 - 符合抑制规则的重复告警"
+
+  - name: EVT_RESOLVE
+    description: "解决 - 告警问题已修复"
+
+  - name: EVT_MANUAL_RESOLVE
+    description: "人工解决 - 工程师手动标记为已解决"
+
+  - name: EVT_REOPEN
+    description: "重开 - 已解决的告警再次触发"
+
+# 状态流转规则
+transitions:
+  # NEW -> ACKNOWLEDGED: 工程师确认
+  - from: ALARM_NEW
+    event: EVT_ACK
+    to: ALARM_ACKNOWLEDGED
+    description: "工程师确认告警"
+
+  # NEW -> ESCALATED: 超时未确认
+  - from: ALARM_NEW
+    event: EVT_TIMEOUT_NO_ACK
+    to: ALARM_ESCALATED
+    description: "NEW状态超时未确认，自动升级"
+
+  # NEW -> SUPPRESSED: 重复告警抑制
+  - from: ALARM_NEW
+    event: EVT_SUPPRESS_BY_RULE
+    to: ALARM_SUPPRESSED
+    description: "同类告警5分钟内重复，自动抑制"
+
+  # ACKNOWLEDGED -> RESOLVED: 问题已修复
+  - from: ALARM_ACKNOWLEDGED
+    event: EVT_RESOLVE
+    to: ALARM_RESOLVED
+    description: "问题已修复"
+
+  # ACKNOWLEDGED -> ESCALATED: 处理超时
+  - from: ALARM_ACKNOWLEDGED
+    event: EVT_TIMEOUT_NO_ACK
+    to: ALARM_ESCALATED
+    description: "已确认告警处理超时"
+
+  # ESCALATED -> ACKNOWLEDGED: 上级介入后确认
+  - from: ALARM_ESCALATED
+    event: EVT_ACK
+    to: ALARM_ACKNOWLEDGED
+    description: "升级后工程师确认"
+
+  # ESCALATED -> RESOLVED: 上级解决
+  - from: ALARM_ESCALATED
+    event: EVT_RESOLVE
+    to: ALARM_RESOLVED
+    description: "升级后问题已修复"
+
+  # SUPPRESSED -> NEW: 抑制规则解除（如果重复告警间隔超过抑制窗口）
+  - from: ALARM_SUPPRESSED
+    event: EVT_FIRST_OCCURRENCE
+    to: ALARM_NEW
+    description: "抑制解除，告警重新激活"
+
+  # RESOLVED -> NEW: 已解决告警再次触发
+  - from: ALARM_RESOLVED
+    event: EVT_REOPEN
+    to: ALARM_NEW
+    description: "问题复发，告警重开"
+
+# 超时规则
+timeout_rules:
+  # NEW 状态超时：30分钟无确认自动升级
+  - from_state: ALARM_NEW
+    timeout_minutes: 30
+    trigger_event: EVT_TIMEOUT_NO_ACK
+    description: "NEW状态30分钟内无确认，自动升级为ESCALATED"
+
+  # ACKNOWLEDGED 状态超时：2小时无解决自动升级
+  - from_state: ALARM_ACKNOWLEDGED
+    timeout_minutes: 120
+    trigger_event: EVT_TIMEOUT_NO_ACK
+    description: "已确认告警2小时内未解决，自动升级"
+
+# 抑制规则
+suppression_rules:
+  # 同类告警5分钟内重复，自动抑制
+  - name: "同类告警合并抑制"
+    enabled: true
+    match_fields:
+      - device_ip
+      - alert_name
+    time_window_minutes: 5
+    action: SUPPRESS
+    description: "相同设备上相同告警名在5分钟内重复触发，仅保留第一条"
+
+  # 同一设备批量抑制（设备故障导致的多条告警）
+  - name: "设备批量故障抑制"
+    enabled: true
+    match_fields:
+      - device_ip
+    time_window_minutes: 10
+    min_count: 5
+    action: SUPPRESS
+    description: "同一设备10分钟内产生5条以上告警，抑制后续告警"
+
+# 状态颜色配置（用于输出）
+state_colors:
+  ALARM_NEW: "yellow"
+  ALARM_ACKNOWLEDGED: "blue"
+  ALARM_ESCALATED: "orange"
+  ALARM_SUPPRESSED: "gray"
+  ALARM_RESOLVED: "green"
